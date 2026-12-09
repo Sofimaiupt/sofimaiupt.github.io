@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SM Coaching</title>
+<meta name="description" content="La tua scheda di allenamento SM Coaching">
+<meta name="theme-color" content="#0f0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="SM Coaching">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icona-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icona-192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icona-32.png">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0f0b0c; overflow: hidden; }
+  #app {
+    position: fixed; border: 0; background: #0f0b0c;
+    top: env(safe-area-inset-top, 0); bottom: env(safe-area-inset-bottom, 0);
+    left: env(safe-area-inset-left, 0); right: env(safe-area-inset-right, 0);
+    width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  #attesa {
+    position: fixed; inset: 0; display: grid; place-items: center; background: #0f0b0c;
+    transition: opacity .35s ease; z-index: 1;
+  }
+  #attesa.via { opacity: 0; pointer-events: none; }
+  #attesa img { width: 96px; height: 96px; animation: respiro 1.6s ease-in-out infinite; }
+  @keyframes respiro { 50% { opacity: .45; transform: scale(.96); } }
+  @media (prefers-reduced-motion: reduce) { #attesa img { animation: none; } }
+  noscript p { color: #f5ecee; font: 16px/1.5 system-ui, sans-serif; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="attesa" role="status" aria-label="Caricamento della scheda"><img src="icona-192.png" alt=""></div>
+<iframe id="app" title="SM Coaching, la tua scheda" allow="clipboard-write; fullscreen"></iframe>
+<noscript><p>Per aprire la scheda attiva JavaScript nel browser.</p></noscript>
+<script>
+(function () {
+  var APP = "https://script.google.com/macros/s/AKfycby5RxtFdCths2WZJO-99OYh_PwMZ0JAaWvsF6yvGtwC4tH4x-ucKV8CnNMYA5EwfxEP/exec";
+  var CHIAVE = "sm-codice";
+  function leggi() { try { return localStorage.getItem(CHIAVE) || ""; } catch (e) { return ""; } }
+  function scrivi(v) { try { if (v) localStorage.setItem(CHIAVE, v); else localStorage.removeItem(CHIAVE); } catch (e) {} }
+  function pulisci(v) { return String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+
+  var q = new URLSearchParams(location.search);
+  var codice = pulisci(q.get("c") || q.get("codice"));
+  if (codice.length >= 6) scrivi(codice); else codice = leggi();
+
+  var frame = document.getElementById("app"), attesa = document.getElementById("attesa");
+  frame.addEventListener("load", function () { setTimeout(function () { attesa.className = "via"; }, 400); });
+  setTimeout(function () { attesa.className = "via"; }, 8000);
+  frame.src = APP + (codice ? "?codice=" + encodeURIComponent(codice) : "");
+
+  /* l'app avvisa quando il cliente entra con un codice o esce: lo ricordiamo per la prossima apertura */
+  addEventListener("message", function (e) {
+    var h = "";
+    try { h = new URL(e.origin).hostname; } catch (x) { return; }
+    if (!/(^|\.)googleusercontent\.com$|^script\.google\.com$/.test(h)) return;
+    var d = e.data;
+    if (d && d.rc === "codice") scrivi(pulisci(d.c));
+  });
+
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
