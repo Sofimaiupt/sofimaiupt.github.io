@@ -1,6 +1,6 @@
 /* SM Coaching: tiene in memoria la pagina d'ingresso e le icone, così l'app si apre subito.
    La scheda vera arriva sempre fresca da Google. */
-var CACHE = "sm-ingresso-1";
+var CACHE = "sm-ingresso-2";
 var FILE = ["./", "index.html", "manifest.webmanifest", "icona-32.png", "icona-180.png", "icona-192.png", "icona-512.png", "icona-maschera-512.png"];
 
 self.addEventListener("install", function (e) {
