@@ -66,8 +66,8 @@
 <script>
 (function () {
   var APP = "https://script.google.com/macros/s/AKfycby5RxtFdCths2WZJO-99OYh_PwMZ0JAaWvsF6yvGtwC4tH4x-ucKV8CnNMYA5EwfxEP/exec";
-  var ONESIGNAL_APP = "INCOLLA_QUI_APP_ID_ONESIGNAL";
-  var SAFARI_WEB_ID = "INCOLLA_QUI_SAFARI_WEB_ID";   /* facoltativo: serve solo a Safari sui Mac */
+  var ONESIGNAL_APP = "ca5c9856-8fe6-4f73-bbfd-b2768976a47f";
+  var SAFARI_WEB_ID = "web.onesignal.auto.4a2f472e-2de1-469e-8f55-0b3384f6ae6c";   /* facoltativo: serve solo a Safari sui Mac */
   var CHIAVE = "sm-codice", CHIAVE_MODO = "sm-modo", CHIAVE_NO = "sm-notifiche-no", CHIAVE_HOME = "sm-notifiche-home", CHIAVE_PW = "sm-pw";
   function leggi(k) { try { return localStorage.getItem(k || CHIAVE) || ""; } catch (e) { return ""; } }
   function scrivi(v, k) { try { if (v) localStorage.setItem(k || CHIAVE, v); else localStorage.removeItem(k || CHIAVE); } catch (e) {} }
