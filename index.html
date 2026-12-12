@@ -33,36 +33,161 @@
   @keyframes respiro { 50% { opacity: .45; transform: scale(.96); } }
   @media (prefers-reduced-motion: reduce) { #attesa img { animation: none; } }
   noscript p { color: #f5ecee; font: 16px/1.5 system-ui, sans-serif; padding: 24px; }
+
+  /* richiesta delle notifiche: un riquadro in basso, sopra l'app */
+  #avviso {
+    position: fixed; left: 12px; right: 12px; z-index: 2; display: none;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    max-width: 480px; margin: 0 auto; box-sizing: border-box;
+    background: #1a1315; color: #f5ecee; border: 1px solid #2e2427; border-radius: 14px;
+    padding: 14px 14px 12px; font: 15px/1.4 system-ui, -apple-system, sans-serif;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .55);
+  }
+  #avviso.su { display: block; }
+  #avviso b { display: block; font-size: 16px; margin-bottom: 3px; }
+  #avviso p { margin: 0 0 12px; color: #a99a9e; }
+  #avviso .bt { display: flex; gap: 8px; }
+  #avviso button {
+    font: inherit; font-weight: 600; border-radius: 10px; padding: 11px 14px; cursor: pointer;
+    border: 1px solid #2e2427; background: transparent; color: #f5ecee;
+  }
+  #avviso #avviso-si { background: #e8a3b3; border-color: #e8a3b3; color: #1a0f12; flex: 1; }
+  #avviso button:focus-visible { outline: 2px solid #e8a3b3; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <div id="attesa" role="status" aria-label="Caricamento della scheda"><img src="icona-192.png" alt=""></div>
 <iframe id="app" title="SM Coaching, la tua scheda" allow="clipboard-write; fullscreen"></iframe>
+<div id="avviso" role="dialog" aria-labelledby="avviso-t" aria-describedby="avviso-p">
+  <b id="avviso-t"></b><p id="avviso-p"></p>
+  <div class="bt"><button id="avviso-si" type="button"></button><button id="avviso-no" type="button">Non ora</button></div>
+</div>
 <noscript><p>Per aprire la scheda attiva JavaScript nel browser.</p></noscript>
 <script>
 (function () {
   var APP = "https://script.google.com/macros/s/AKfycby5RxtFdCths2WZJO-99OYh_PwMZ0JAaWvsF6yvGtwC4tH4x-ucKV8CnNMYA5EwfxEP/exec";
-  var CHIAVE = "sm-codice";
-  function leggi() { try { return localStorage.getItem(CHIAVE) || ""; } catch (e) { return ""; } }
-  function scrivi(v) { try { if (v) localStorage.setItem(CHIAVE, v); else localStorage.removeItem(CHIAVE); } catch (e) {} }
+  var ONESIGNAL_APP = "INCOLLA_QUI_APP_ID_ONESIGNAL";
+  var SAFARI_WEB_ID = "INCOLLA_QUI_SAFARI_WEB_ID";   /* facoltativo: serve solo a Safari sui Mac */
+  var CHIAVE = "sm-codice", CHIAVE_MODO = "sm-modo", CHIAVE_NO = "sm-notifiche-no", CHIAVE_HOME = "sm-notifiche-home", CHIAVE_PW = "sm-pw";
+  function leggi(k) { try { return localStorage.getItem(k || CHIAVE) || ""; } catch (e) { return ""; } }
+  function scrivi(v, k) { try { if (v) localStorage.setItem(k || CHIAVE, v); else localStorage.removeItem(k || CHIAVE); } catch (e) {} }
   function pulisci(v) { return String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
 
+  /* chi apre: un cliente con il suo codice, oppure il trainer */
   var q = new URLSearchParams(location.search);
   var codice = pulisci(q.get("c") || q.get("codice"));
-  if (codice.length >= 6) scrivi(codice); else codice = leggi();
+  var modo;
+  if (q.get("trainer") !== null) { modo = "trainer"; scrivi("trainer", CHIAVE_MODO); }
+  else if (codice.length >= 6) { modo = ""; scrivi(codice); scrivi("", CHIAVE_MODO); }
+  else { modo = leggi(CHIAVE_MODO); codice = leggi(); }
 
   var frame = document.getElementById("app"), attesa = document.getElementById("attesa");
   frame.addEventListener("load", function () { setTimeout(function () { attesa.className = "via"; }, 400); });
   setTimeout(function () { attesa.className = "via"; }, 8000);
-  frame.src = APP + (codice ? "?codice=" + encodeURIComponent(codice) : "");
+  frame.src = APP + (modo === "trainer" ? "?trainer=1" : codice ? "?codice=" + encodeURIComponent(codice) : "");
 
-  /* l'app avvisa quando il cliente entra con un codice o esce: lo ricordiamo per la prossima apertura */
+  /* ---------- notifiche ---------- */
+  var pushOk = ONESIGNAL_APP.indexOf("INCOLLA") < 0 && "serviceWorker" in navigator;
+  var OS = null, subId = "", fonte = null, origine = "*", ruolo = "", rinviato = false, viaDa = 0;
+  var box = document.getElementById("avviso"), siBtn = document.getElementById("avviso-si"), azione = null;
+  function mostra(titolo, testo, etichetta, fn) {
+    document.getElementById("avviso-t").textContent = titolo;
+    document.getElementById("avviso-p").textContent = testo;
+    siBtn.textContent = etichetta; azione = fn; box.className = "su";
+  }
+  function nascondi() { box.className = ""; }
+  siBtn.addEventListener("click", function () { if (azione) azione(); });
+  /* "Non ora" vale solo fino alla prossima apertura dell'app: la richiesta torna finché le notifiche non sono attive */
+  document.getElementById("avviso-no").addEventListener("click", function () { rinviato = true; nascondi(); });
+  scrivi("", CHIAVE_NO); scrivi("", CHIAVE_HOME);   /* via i vecchi "Non ora" da 14 giorni */
+  /* app riaperta dopo almeno mezz'ora in sottofondo: conta come una nuova apertura */
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") { viaDa = Date.now(); return; }
+    if (viaDa && Date.now() - viaDa >= 30 * 60000) { rinviato = false; proponi(); }
+    viaDa = 0;
+  });
+
+  function standalone() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true; }
+  function iphone() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+
+  /* l'app ha chiesto le notifiche: le proponiamo se non sono già attive */
+  function proponi() {
+    if (!pushOk || !ruolo || subId) { nascondi(); return; }
+    if (rinviato) return;   /* ha detto "Non ora": se ne riparla alla prossima apertura */
+    var basta = function () { rinviato = true; nascondi(); };
+    if (iphone() && !standalone()) {
+      mostra("Vuoi le notifiche?", "Su iPhone arrivano solo dall’app sulla schermata Home: tocca Condividi, poi “Aggiungi alla schermata Home” e apri l’app da lì.", "Ho capito", basta);
+      return;
+    }
+    if (!OS || !OS.Notifications.isPushSupported()) return;
+    if (typeof Notification !== "undefined" && Notification.permission === "denied") {
+      mostra("Le notifiche sono bloccate", "Su questo telefono hai detto di no alle notifiche di SM Coaching. Per attivarle apri le Impostazioni del telefono, vai su Notifiche, cerca SM Coaching e consentile.", "Ho capito", basta);
+      return;
+    }
+    if (ruolo === "trainer") mostra("Notifiche per te", "Ti avviso quando un cliente finisce l’allenamento, scrive di un dolore, batte un record importante o è fermo da più di 10 giorni.", "Attiva", attiva);
+    else mostra("Attiva le notifiche", "Ti avvisiamo quando c’è una scheda nuova, ti ricordiamo l’allenamento e ti chiediamo se hai finito quando ti dimentichi di concluderlo. Poche notifiche, solo quelle utili.", "Attiva", attiva);
+  }
+  function attiva() {
+    nascondi();
+    try {
+      OS.Notifications.requestPermission().then(function () {
+        if (OS.Notifications.permission && !OS.User.PushSubscription.optedIn) return OS.User.PushSubscription.optIn();
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  /* manda all'app l'iscrizione di questo telefono, così il server sa a chi scrivere */
+  function consegna() {
+    if (fonte && subId) { try { fonte.postMessage({ rc: "sub", id: subId, ruolo: ruolo }, origine); } catch (e) {} }
+  }
+
+  if (pushOk) {
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(function (OneSignal) {
+      var opz = {
+        appId: ONESIGNAL_APP,
+        serviceWorkerPath: "push/onesignal/OneSignalSDKWorker.js",
+        serviceWorkerParam: { scope: "/push/onesignal/" },
+        autoResubscribe: true,
+        notifyButton: { enable: false }
+      };
+      if (SAFARI_WEB_ID.indexOf("INCOLLA") < 0) opz.safari_web_id = SAFARI_WEB_ID;
+      return OneSignal.init(opz).then(function () {
+        OS = OneSignal;
+        var leggiSub = function () {
+          var s = OneSignal.User.PushSubscription;
+          subId = s.optedIn && s.id ? String(s.id) : "";
+          consegna(); proponi();
+        };
+        OneSignal.User.PushSubscription.addEventListener("change", leggiSub);
+        leggiSub();
+      });
+    });
+    var sdk = document.createElement("script");
+    sdk.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+    sdk.defer = true;
+    document.head.appendChild(sdk);
+  }
+
+  /* il messaggio arriva davvero dall'app dentro questa pagina? (risale le cornici fino alla nostra) */
+  function nostro(w) {
+    try { for (var i = 0; i < 6 && w; i++) { if (w === frame.contentWindow) return true; if (w === w.parent) return false; w = w.parent; } } catch (x) {}
+    return false;
+  }
+  /* messaggi dall'app: codice del cliente, modo e password del trainer, richiesta delle notifiche */
   addEventListener("message", function (e) {
     var h = "";
     try { h = new URL(e.origin).hostname; } catch (x) { return; }
-    if (!/(^|\.)googleusercontent\.com$|^script\.google\.com$/.test(h)) return;
+    if (!/(^|\.)googleusercontent\.com$|^script\.google\.com$/.test(h) || !nostro(e.source)) return;
     var d = e.data;
-    if (d && d.rc === "codice") scrivi(pulisci(d.c));
+    if (!d) return;
+    if (d.rc === "pw?") { try { e.source.postMessage({ rc: "pw", p: leggi(CHIAVE_PW) }, e.origin); } catch (x) {} }
+    if (d.rc === "pw-salva") scrivi(String(d.p || ""), CHIAVE_PW);
+    if (d.rc === "codice") scrivi(pulisci(d.c));
+    if (d.rc === "modo") scrivi(d.m === "trainer" ? "trainer" : "", CHIAVE_MODO);
+    if (d.rc === "notifiche") {
+      fonte = e.source; origine = e.origin; ruolo = d.ruolo === "trainer" ? "trainer" : "cliente";
+      consegna(); proponi();
+    }
   });
 
   if ("serviceWorker" in navigator) {
